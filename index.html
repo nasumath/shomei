@@ -109,10 +109,12 @@ body[data-mode=free] .freeonly{display:inline-block}
   <div class="msg" id="msg"></div>
 
   <div class="card">
-    <div class="ptitle">ロイロノートに貼る</div>
+    <div class="ptitle">提出・ロイロノートに貼る</div>
     <div class="namebox">
-      <label for="nm">名前</label><input id="nm" placeholder="名前を入力">
+      <label for="kumi">組</label><input id="kumi" placeholder="例：B" maxlength="10" style="width:5em">
+      <label for="bango">番号</label><input id="bango" type="number" min="1" max="99" placeholder="例：12" style="width:5.5em">
       <button class="btn main" id="imgBtn">画像にする</button>
+      <button class="btn main" id="submitBtn" style="display:none;background:#1f9d55">提出する</button>
     </div>
     <div id="imgPanel">
       <img id="outImg" alt="証明の画像">
@@ -131,6 +133,7 @@ body[data-mode=free] .freeonly{display:inline-block}
   <div class="blocks" id="blocks"></div>
 </div>
 
+<script src="config.js"></script>
 <script>
 /* ===== 問題データ（東京書籍 2年 4章・5章） =====
    R:根拠 E:等しい辺や角 T:三角形の組 C:合同条件 G:合同の式 K:結論 X:わかること F:固定の言葉 N:番号
@@ -690,7 +693,7 @@ PROBLEMS.push(
 {id:"shouB2",ch:5,page:"p.159",title:"直角二等辺三角形と垂線（章の問題B2）",
  text:"右の図で、直線lは直角二等辺三角形ABC（∠BAC＝90°、AB＝AC）の頂点Aを通る直線で、BD、CEは、それぞれB、Cから直線lにひいた垂線です。このとき、BD＋CE＝DEとなることを証明しなさい。",
  given:"AB＝AC、∠BAC＝90°、BD⊥l、CE⊥l", concl:"BD＋CE＝DE",
- fig:{pts:{A:[150,150],B:[110,40],D:[110,150],C:[260,110],E:[260,150],L:[15,150],M:[295,150]},hide:["L","M"],lab:{A:[4,18],D:[-4,18],E:[4,18]},
+ fig:{pts:{A:[150,150],B:[110,40],D:[110,150],C:[260,110],E:[260,150],L:[15,150],M:[295,150]},hide:["L"],name:{M:"l"},lab:{A:[4,18],D:[-4,18],E:[4,18],M:[0,-12]},
    segs:["LM","AB","AC","BC","BD","CE"],
    marks:{right:[["A","B","C"],["D","A","B"],["E","A","C"]],tick:[["AB",1],["AC",1]],fill:["ABD","CAE"]}},
  lines:[
@@ -946,7 +949,7 @@ function buildSelect(){
   });
   sel.onchange=()=>{ pi=+sel.value; afterSwitch(); };
 }
-function afterSwitch(){ writeHash(); hideMsg(); $("imgPanel").classList.remove("show"); render(); window.scrollTo({top:0}); }
+function afterSwitch(){ writeHash(); hideMsg(); $("imgPanel").classList.remove("show"); render(); window.scrollTo({top:0}); document.querySelectorAll(".col").forEach(c=>c.scrollTop=0); }
 $("prevBtn").onclick=()=>{ pi=(pi-1+PS.length)%PS.length; afterSwitch(); };
 $("nextBtn").onclick=()=>{ pi=(pi+1)%PS.length; afterSwitch(); };
 
@@ -1059,7 +1062,7 @@ function proofLines(){
   let k=0; return P.rows.map(r=>joinTokens(r.parts.map(p=>p.text!=null?p.text:p.num?"…"+CIRC[k++]:(S.vals[p.slot]||"（　　　）"))));
 }
 function makeCanvas(){
-  const P=PS[pi], hint=mode==="hint", W=1200, pad=50, name=$("nm").value.trim();
+  const P=PS[pi], hint=mode==="hint", W=1200, pad=50, name=who().label;
   const res=mode==="free"?evaluateFree():evaluate();
   const m=document.createElement("canvas").getContext("2d");
   m.font="28px "+FONT; const pLines=wrapText(m,P.text,640);
@@ -1070,7 +1073,7 @@ function makeCanvas(){
   const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
   c.fillStyle="#fff"; c.fillRect(0,0,W,H); c.fillStyle="#1f2328";
   c.font="bold 36px "+FONT; c.fillText("証明　"+P.title,pad,68);
-  c.font="28px "+FONT; c.textAlign="right"; c.fillText("名前　"+(name||"　　　　　　"),W-pad,68); c.textAlign="left";
+  c.font="28px "+FONT; c.textAlign="right"; c.fillText(name||"　組　　番",W-pad,68); c.textAlign="left";
   c.strokeStyle="#c9d0d8"; c.lineWidth=2; c.beginPath(); c.moveTo(pad,topH); c.lineTo(W-pad,topH); c.stroke();
   let y=topH+50; c.font="28px "+FONT; pLines.forEach(l=>{ c.fillText(l,pad,y); y+=46; });
   y+=6; c.fillStyle="#2f6fd6"; gLines.forEach(l=>{ c.fillText(l,pad,y); y+=42; }); c.fillStyle="#1f2328";
@@ -1091,13 +1094,40 @@ const inClaude=!!(window.claude&&typeof window.claude.use==="function");
 if(!inClaude){ $("saveBtn").style.display=""; $("saveBtn").textContent="画像を保存";
   $("imgNote").textContent="「画像を保存」を押すと、画像がダウンロードフォルダに保存されます。ロイロノートに読み込んで提出しましょう。「画像をコピー」して、ロイロのカードでCtrl＋Vで貼り付けることもできます。"; }
 $("saveBtn").onclick=async()=>{ if(!lastCanvas) return;
-  const name=$("nm").value.trim(), fname="証明_"+PS[pi].title+(name?"_"+name:"")+".png";
+  const name=who().label, fname="証明_"+PS[pi].title+(name?"_"+name:"")+".png";
   const blob=await new Promise(r=>lastCanvas.toBlob(r,"image/png"));
   if(!dl){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); return; }
   try{ await dl.save({filename:fname,data:blob}); }
   catch(e){ if(e&&e.code!=="declined"&&e.code!=="rate_limited") $("saveBtn").style.display="none"; } };
 (async()=>{ try{ if(window.claude&&typeof window.claude.use==="function") dl=await window.claude.use("downloads"); }catch(e){ dl=null; }
   if(dl){ $("saveBtn").style.display=""; $("imgNote").textContent="iPadでは「画像を保存・送る」から共有メニューが開くので、ロイロノートを選べます。「画像をコピー」してロイロのカードに貼り付けることもできます。うまくいかないときは、画像を長押しして「\"写真\"に保存」してください。"; } })();
+
+/* ===== 提出（Supabase） =====
+   config.js があれば読み込む。なければ提出ボタンは出ない。 */
+const CFG=(window.SHOMEI_CONFIG||{});
+const SB_URL=(CFG.supabaseUrl||"").replace(/\/+$/,""), SB_KEY=CFG.supabaseKey||"";
+function who(){ const k=$("kumi").value.trim(), b=$("bango").value.trim(); return {k,b,label:(k?k+"組":"")+(b?b+"番":"")}; }
+try{ const s=JSON.parse(localStorage.getItem("shomei_who")||"{}"); if(s.k) $("kumi").value=s.k; if(s.b) $("bango").value=s.b; }catch(e){}
+function saveWho(){ try{ const w=who(); localStorage.setItem("shomei_who",JSON.stringify({k:w.k,b:w.b})); }catch(e){} }
+$("kumi").addEventListener("change",saveWho); $("bango").addEventListener("change",saveWho);
+if(SB_URL&&SB_KEY) $("submitBtn").style.display="";
+let sending=false;
+$("submitBtn").onclick=async()=>{
+  if(sending) return;
+  const w=who(), n=parseInt(w.b,10);
+  if(!w.k||!(n>=1&&n<=99)){ showMsg("組と番号を入れてから提出してください。","bad"); $(w.k?"bango":"kumi").focus(); return; }
+  const P=PS[pi], res=mode==="free"?evaluateFree():evaluate();
+  const body={kumi:w.k.slice(0,10),bango:n,problem_id:P.id,problem_title:P.title,mode,correct:!!res.allOk,proof:proofLines().join("\n").slice(0,4000)};
+  const headers={"apikey":SB_KEY,"Content-Type":"application/json","Prefer":"return=minimal"};
+  if(SB_KEY.startsWith("eyJ")) headers["Authorization"]="Bearer "+SB_KEY; // 古い形式（anon key）のときだけ
+  sending=true; $("submitBtn").disabled=true; $("submitBtn").textContent="送信中…";
+  try{
+    const r=await fetch(SB_URL+"/rest/v1/submissions",{method:"POST",headers,body:JSON.stringify(body)});
+    if(r.ok){ const t=new Date(); showMsg("提出しました（"+w.label+"　"+P.title+"　"+t.getHours()+"時"+String(t.getMinutes()).padStart(2,"0")+"分）"+(res.allOk?"":"　※まだ完成していない状態で提出しました。"),"good"); }
+    else showMsg("提出できませんでした（エラー "+r.status+"）。先生に知らせてください。","bad");
+  }catch(e){ showMsg("提出できませんでした。ネットにつながっているか確かめて、もう一度押してください。","bad"); }
+  setTimeout(()=>{ sending=false; $("submitBtn").disabled=false; $("submitBtn").textContent="提出する"; },3000);
+};
 
 buildSelect(); readHash(); render();
 </script>
